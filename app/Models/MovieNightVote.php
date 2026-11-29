@@ -1,0 +1,11 @@
+<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+class MovieNightVote extends Model
+{
+   protected $fillable = ['movie_night_id', 'candidate_id', 'user_id'];
+   public function getCandidate()
+   {
+       return $this->belongsTo(MovieNightCandidate::class, 'candidate_id', 'id');
+   }
+}
