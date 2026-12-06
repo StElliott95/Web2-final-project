@@ -62,6 +62,7 @@
             <a href="{{ route('discover') }}">Discover</a>
             <a href="{{ route('discover') }}#popular">Popular</a>
             <a href="{{ route('discover') }}#upcoming">Upcoming</a>
+        @auth @if(Route::has('list-nights'))<a href="{{ route('list-nights') }}">Movie nights</a>@endif @endauth
         @if(Route::has('recommendations'))<a href="{{ route('recommendations') }}">For you</a>@endif
         @if(Route::has('communities.index'))<a href="{{ route('communities.index') }}">Communities</a>@endif
         @if(Route::has('lists.public'))<a href="{{ route('lists.public') }}">Public lists</a>@auth<a href="{{ route('lists.index') }}">My lists</a>@endauth @endif

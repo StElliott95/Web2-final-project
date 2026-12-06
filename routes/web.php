@@ -9,3 +9,4 @@ foreach (['recommendations','lists','admin','communities'] as $feature) {
     if (is_file(__DIR__.'/'.$feature.'.php')) require __DIR__.'/'.$feature.'.php';
 }
 require __DIR__.'/integrations.php';
+require __DIR__.'/movie-nights.php';
