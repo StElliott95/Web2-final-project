@@ -40,5 +40,4 @@ return [
         'client_secret' => env('GITHUB_OAUTH_CLIENT_SECRET'),
         'redirect' => env('GITHUB_OAUTH_REDIRECT_URI'),
     ],
-
 ];

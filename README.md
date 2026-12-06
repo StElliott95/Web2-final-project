@@ -23,8 +23,8 @@ Use the branch and pull request process in CONTRIBUTING.md. The main-branch prot
 
 ## Task 7 integrations
 
-- [Task 7 API Integrations](docs/Task_7_API_Integrations.docx) documents the weather, maps/geolocation, sentiment, calendar, and real-time discussion integrations.
-- Weather uses Open-Meteo and nearby cinemas use OpenStreetMap data through Overpass as no-key defaults; the page includes provider attribution. Open-Meteo's free API is for non-commercial use. Sentiment analysis defaults to Hugging Face Inference with an open CardiffNLP English model; set `SENTIMENT_API_TOKEN` in `.env` to enable it. Hugging Face's free monthly inference credits are limited and may change.
+- [Task 7 API Integrations](docs/Task_7_API_Integrations.docx) documents weather, maps/geolocation, sentiment, calendar, and real-time discussion. Sentiment uses Cloudflare Workers AI's hosted English DistilBERT SST-2 classifier. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`; the Free plan currently includes 10,000 neurons per day and rejects over-limit requests without billing.
+- Weather uses Open-Meteo and nearby cinemas use OpenStreetMap data through Overpass as no-key defaults; the page includes provider attribution. Open-Meteo's free API is for non-commercial use.
 
 ## Running the integrated tasks
 
@@ -36,27 +36,26 @@ Requires PHP 8.2 or newer, Composer, and MySQL. Blade templates use the shared i
 4. For local demonstration data, run `php artisan db:seed --class=TeamDemoSeeder`.
 5. Run `php artisan serve`. With XAMPP in `C:\xampp\htdocs\Web2`, use `http://localhost/Web2/public` instead.
 
+Run `php artisan migrate` after pulling. The forward migration restores the sentiment columns on databases that already applied the cleanup migration; previously saved sentiment results were deleted and must be regenerated.
+
 The seeder creates local demonstration accounts and runs only in local/testing environments. Do not use its accounts outside local development. Users can register, manage their profile, change passwords, and request password-reset links.
 
 ## Authentication
 
-Registration and sign-in use the Laravel session guard. Passwords are hashed by the `User` model, login and recovery endpoints are rate-limited, and password resets use Laravel's password broker and the existing `password_reset_tokens` table. Profile updates never accept a role or account-status field; password-authenticated sessions require the current password for email changes, while GitHub-authenticated sessions use the active GitHub sign-in.
+Registration creates ordinary active users with a password hashed by Laravel. Sign-in and registration are rate-limited, inactive accounts cannot sign in, and profile forms cannot change a user's role or account status. Users can edit their name, email, and bio, change a password, or request a reset link. Reset links use Laravel's password broker; with the local `MAIL_MAILER=log` setup, the link is written to `storage/logs/laravel.log`.
 
-The example environment uses `MAIL_MAILER=log`, so password-reset links are written to `storage/logs/laravel.log` during local development. Configure Laravel's `MAIL_*` settings for a real mail transport before using password recovery outside a local demo.
-
-GitHub sign-in is shown after `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` are configured. Create a GitHub OAuth App and set its Authorization callback URL to the app URL followed by `/auth/github/callback` (for the XAMPP example: `http://localhost/Web2/public/auth/github/callback`). Set `GITHUB_OAUTH_REDIRECT_URI` to that same URL in `.env`. The app requests `read:user` and `user:email`, requires a verified email address, and does not store GitHub access tokens. Existing local accounts with the same verified email are linked to the GitHub identity.
-
+GitHub sign-in appears when `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` are set in `.env`. Create a GitHub OAuth App and use `<APP_URL>/auth/github/callback` as its callback URL; set `GITHUB_OAUTH_REDIRECT_URI` to the exact same URL. For the local `php artisan serve` URL, that is `http://127.0.0.1:8000/auth/github/callback`. GitHub sign-in requires a verified email and does not persist the access token. A GitHub-authenticated user can also set an initial local password from profile settings.
 Member flow: sign in, open **For you**, edit genre/actor/director preferences, then manage **My lists** or browse **Community**. Private lists are visible only to their owner. Public lists remain editable only by their owner.
 
 Admin flow: sign in, open **Admin**, then manage users, edit local movies, use the existing review moderation screen, and inspect statistics and activity. Suspended users cannot sign in or retain a session. Administrators cannot suspend, demote, or delete themselves.
 
 Task 6 uses normalized catalogue relationships, viewing history, and the team's 1–10 review scale. Task 8 adds private/public lists with unique movie membership. Task 11 reuses existing review moderation and adds administration and activity tracking. All features share the team's charcoal and muted-gold Blade layout.
 
-Set `TMDB_READ_ACCESS_TOKEN` for live discovery. Without it, discovery and details use saved catalogue data. Set `SENTIMENT_API_TOKEN` to a Hugging Face user token with Inference Providers permission to enable review sentiment. Keep both tokens in `.env`; never commit them. The local demo contains six saved films with unavailable-poster placeholders.
+Set `TMDB_READ_ACCESS_TOKEN` for live discovery. Without it, discovery and details use saved catalogue data. Review text is sent to Cloudflare only after the owner or an administrator requests analysis. Keep `CLOUDFLARE_API_TOKEN` in `.env`; never commit it. The local demo contains six saved films with unavailable-poster placeholders.
 
 ## Integration tests
 
-The authentication review suite is `tests/Feature/AuthenticationFlowTest.php`. It covers registration, privileged-field protection, remember-me login, suspension, profile and password changes, password reset notification/token handling, and GitHub callback validation. Run `php artisan test --filter=AuthenticationFlowTest` with the isolated test database configured below. OAuth HTTP responses and reset notifications are faked; these checks do not verify real GitHub credentials or email delivery.
+The authentication feature suite is `tests/Feature/AuthenticationFlowTest.php`. It covers account creation, privileged-field protection, login/logout and suspension, profile/password changes, password-reset tokens, and GitHub callback validation. Run `php artisan test --filter=AuthenticationFlowTest` with the isolated test database configured below. The existing suite passed 26 tests and 172 assertions on the authentication branch; live GitHub OAuth credentials and delivered email were not exercised.
 
 Create a separate empty MySQL database with `_test_` in its name. Copy `.env` to `.env.testing`, set `APP_ENV=testing` and point its database credentials to this isolated database. Never use the demonstration or shared team database for tests. Run `php artisan test`; the suite migrates the isolated database and checks recommendations, list ownership, admin permissions, suspension, normalized movie edits, moderation, and unique viewer statistics.
 
@@ -68,7 +67,7 @@ Implementation notes are in [Task 6](docs/Task_6_Integration.docx), [Task 8](doc
 
 The team leader merged PRs #7 → #6 → #8 → #9 → #10 in dependency order. After each prerequisite merges, update and retarget the next PR to `main` and inspect its diff before merging. If squash merging changes the prerequisite history, remove already-merged changes from the next PR through the agreed team workflow; do not force-push shared branches without agreement.
 
-Authentication uses Laravel's session guard. Registration creates ordinary active users; role and account-status fields are not accepted from forms. Login rejects inactive accounts, and the shared middleware ends sessions for accounts suspended by an administrator. Review/watch-history owners should retain the shared internal movie IDs and the 1-10 rating scale. Movie detail URLs continue to use TMDB IDs.
+Authentication is implemented with Laravel's session guard. Registration creates regular active users; login enforces account status; and profile/password updates keep role and account status out of user-controlled fields. Review/watch-history owners should retain the shared internal movie IDs and the 1–10 rating scale. Movie detail URLs continue to use TMDB IDs.
 
 The TMDB owner must supply `TMDB_READ_ACCESS_TOKEN` privately in their local environment, clear cached configuration, and verify live discovery, details and posters. Do not commit credentials. This integration was verified using the saved catalogue because no live token was available.
 

@@ -7,14 +7,17 @@ use App\Services\SentimentAnalysisService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class ReviewSentimentController extends Controller
 {
     public function analyze(Review $review, SentimentAnalysisService $sentiment): RedirectResponse
     {
+        $user = auth()->user();
+
         abort_unless(
-            (int) auth()->id() === (int) $review->user_id || auth()->user()->role === 'admin',
+            $user && ((int) $user->id === (int) $review->user_id || $user->role === 'admin'),
             403,
             'You may only analyze your own review.'
         );
@@ -26,16 +29,20 @@ class ReviewSentimentController extends Controller
         try {
             $result = $sentiment->analyze($review->body);
         } catch (ConnectionException|RequestException|RuntimeException $exception) {
-            report($exception);
+            Log::warning('Review sentiment request failed.', [
+                'review_id' => $review->getKey(),
+                'exception' => $exception::class,
+                'http_status' => $exception instanceof RequestException ? $exception->response->status() : null,
+            ]);
 
-            return back()->with('error', 'Sentiment analysis is unavailable right now.');
+            return back()->with('error', 'Sentiment analysis is unavailable. Check the Cloudflare settings or try again later.');
         }
 
-        $review->update([
+        $review->forceFill([
             'sentiment_label' => $result['label'],
             'sentiment_score' => $result['score'],
             'sentiment_analyzed_at' => now(),
-        ]);
+        ])->save();
 
         return back()->with('success', 'Review sentiment updated.');
     }

@@ -23,7 +23,9 @@ class ReviewController extends Controller
        $myReview = Review::where('movie_id', $movieId)
            ->where('user_id', auth()->id())
            ->first();
-       return view('Reviews.list', compact('movie', 'data', 'average', 'myReview'));
+      // positive / negative summary of the analyzed reviews (null if none analyzed yet)
+      $sentiment = Review::sentimentSummaries([$movie->id])[$movie->id] ?? null;
+      return view('Reviews.list', compact('movie', 'data', 'average', 'myReview', 'sentiment'));
    }
    // add a review
    function saveReview(Request $request, $movieId)
@@ -63,6 +65,11 @@ class ReviewController extends Controller
            'body' => 'nullable|string|max:2000',
        ]);
        $row->fill($request->only(['rating', 'body']));
+       if ($row->isDirty('body')) {
+           $row->sentiment_label = null;
+           $row->sentiment_score = null;
+           $row->sentiment_analyzed_at = null;
+       }
        if ($row->isClean()) {
            return redirect()->route('list-reviews', $row->movie_id)->with('success', 'Nothing changed');
        }

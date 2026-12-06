@@ -16,8 +16,10 @@ return [
     ],
 
     'sentiment' => [
-        'endpoint' => env('SENTIMENT_API_ENDPOINT') ?: 'https://router.huggingface.co/hf-inference/models/cardiffnlp/twitter-roberta-base-sentiment-latest',
-        'token' => env('SENTIMENT_API_TOKEN') ?: env('HF_TOKEN'),
-        'timeout' => (int) env('SENTIMENT_API_TIMEOUT', 30),
+        'endpoint' => env('SENTIMENT_API_ENDPOINT'),
+        'account_id' => env('CLOUDFLARE_ACCOUNT_ID'),
+        'token' => env('CLOUDFLARE_API_TOKEN'),
+        'model' => env('SENTIMENT_API_MODEL', '@cf/huggingface/distilbert-sst-2-int8'),
+        'timeout' => (int) env('SENTIMENT_API_TIMEOUT', 20),
     ],
 ];

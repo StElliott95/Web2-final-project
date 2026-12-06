@@ -22,7 +22,7 @@ The repository was empty when these migrations were added. If a fresh Laravel pr
 - Weather API and Maps/Geolocation API responses are request-time data and are not stored by this schema.
 - Calendar credentials are stored in calendar connection rows and encrypted by Laravel model casts.
 - Discussion room messages are persisted in MySQL; WebSockets handle real-time delivery.
-- Sentiment Analysis API results belong with review records managed by the teammate assigned to reviews. Agree on the review table and result fields before integration; this schema does not create or duplicate that teammate-owned table.
+- Sentiment results are stored as nullable fields on existing review records and restored by a forward migration. An authenticated review owner or administrator can request analysis; review text is sent to Cloudflare Workers AI only after that request.
 - API keys belong in Laravel environment configuration, not in database rows. The brief names the integration services but does not specify endpoint URLs or API versions, so this database layer does not invent them.
 
 ## Tables

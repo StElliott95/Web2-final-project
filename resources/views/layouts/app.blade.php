@@ -63,9 +63,19 @@
             <a href="{{ route('discover') }}">Discover</a>
             <a href="{{ route('discover') }}#popular">Popular</a>
             <a href="{{ route('discover') }}#upcoming">Upcoming</a>
-        @if(Route::has('recommendations'))<a href="{{ route('recommendations') }}">For you</a>@endif @if(Route::has('lists.public'))<a href="{{ route('lists.public') }}">Community</a>@auth<a href="{{ route('lists.index') }}">My lists</a>@endauth @endif @auth @if(auth()->user()->role === 'admin' && Route::has('admin.dashboard'))<a href="{{ route('admin.dashboard') }}">Admin</a>@endif @endauth</nav>
+        @auth @if(Route::has('list-nights'))<a href="{{ route('list-nights') }}">Movie nights</a>@endif @endauth
+        @if(Route::has('recommendations'))<a href="{{ route('recommendations') }}">For you</a>@endif
+        @if(Route::has('communities.index'))<a href="{{ route('communities.index') }}">Communities</a>@endif
+        @if(Route::has('lists.public'))<a href="{{ route('lists.public') }}">Public lists</a>@auth<a href="{{ route('lists.index') }}">My lists</a>@endauth @endif
+        @auth @if(Route::has('feed'))<a href="{{ route('feed') }}">Feed</a><a href="{{ route('list-users') }}">People</a><a href="{{ route('privacy-settings') }}">Privacy</a>@endif @endauth
+        @auth @if(auth()->user()->role === 'admin' && Route::has('admin.dashboard'))<a href="{{ route('admin.dashboard') }}">Admin</a>@endif @endauth</nav>
         @auth
-            <a class="header-account" href="{{ route('profile.edit') }}">{{ auth()->user()->name }}</a><form method="post" action="{{ route('logout') }}">@csrf<button>Sign out</button></form>
+            @if(Route::has('profile.edit'))
+                <a class="header-account" href="{{ route('profile.edit') }}">{{ auth()->user()->name }}</a>
+            @else
+                <span class="header-account">{{ auth()->user()->name }}</span>
+            @endif
+            <form method="post" action="{{ route('logout') }}">@csrf<button>Sign out</button></form>
             @if(auth()->user()->role === 'admin' && \Illuminate\Support\Facades\Route::has('admin-reviews'))
                 <a class="header-account" href="{{ route('admin-reviews') }}">Moderation</a>
             @endif

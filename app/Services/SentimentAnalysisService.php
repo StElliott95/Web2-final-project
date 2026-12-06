@@ -9,25 +9,43 @@ class SentimentAnalysisService
 {
     public function analyze(string $text): array
     {
-        $endpoint = trim((string) config('task7.sentiment.endpoint'));
-
-        if ($endpoint === '') {
-            throw new RuntimeException('Sentiment Analysis API endpoint is not configured.');
-        }
-
-        $request = Http::acceptJson()->timeout(max(10, (int) config('task7.sentiment.timeout', 30)));
         $token = trim((string) config('task7.sentiment.token'));
-
-        if ($token !== '') {
-            $request = $request->withToken($token);
+        if ($token === '') {
+            throw new RuntimeException('CLOUDFLARE_API_TOKEN is required for sentiment analysis.');
         }
 
-        if (str_contains((string) parse_url($endpoint, PHP_URL_HOST), 'huggingface.co') && $token === '') {
-            throw new RuntimeException('SENTIMENT_API_TOKEN is required for Hugging Face inference.');
+        $endpoint = trim((string) config('task7.sentiment.endpoint'));
+        if ($endpoint === '') {
+            $accountId = trim((string) config('task7.sentiment.account_id'));
+            $model = trim((string) config('task7.sentiment.model', '@cf/huggingface/distilbert-sst-2-int8'));
+
+            if ($accountId === '') {
+                throw new RuntimeException('CLOUDFLARE_ACCOUNT_ID is required for sentiment analysis.');
+            }
+
+            if (! preg_match('/^[a-f0-9]{32}$/i', $accountId)) {
+                throw new RuntimeException('CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal ID.');
+            }
+
+            if ($model === '' || str_contains($model, '..')) {
+                throw new RuntimeException('SENTIMENT_API_MODEL is invalid.');
+            }
+
+            $endpoint = sprintf(
+                'https://api.cloudflare.com/client/v4/accounts/%s/ai/run/%s',
+                $accountId,
+                ltrim($model, '/')
+            );
         }
 
-        $payload = $request->post($endpoint, ['inputs' => $text])->throw()->json();
-        $prediction = $this->bestPrediction($payload);
+        $payload = Http::acceptJson()
+            ->withToken($token)
+            ->timeout(max(5, (int) config('task7.sentiment.timeout', 20)))
+            ->post($endpoint, ['text' => $text])
+            ->throw()
+            ->json();
+
+        $prediction = $this->bestPrediction(is_array($payload) ? ($payload['result'] ?? $payload) : $payload);
 
         $label = strtolower(trim((string) ($prediction['label'] ?? '')));
         $label = match ($label) {
@@ -38,12 +56,12 @@ class SentimentAnalysisService
         };
 
         if ($label === '') {
-            throw new RuntimeException('Sentiment Analysis API returned an unsupported label.');
+            throw new RuntimeException('Cloudflare Workers AI returned an unsupported sentiment label.');
         }
 
         $score = $prediction['score'] ?? null;
         if ($score !== null && (! is_numeric($score) || (float) $score < 0 || (float) $score > 1)) {
-            throw new RuntimeException('Sentiment Analysis API score must be between 0 and 1.');
+            throw new RuntimeException('Sentiment score must be between 0 and 1.');
         }
 
         return [
@@ -55,29 +73,34 @@ class SentimentAnalysisService
     private function bestPrediction(mixed $payload): array
     {
         if (! is_array($payload)) {
-            throw new RuntimeException('Sentiment Analysis API returned an invalid JSON response.');
+            throw new RuntimeException('Cloudflare Workers AI returned an invalid JSON response.');
         }
 
         if (isset($payload['label'])) {
             return $payload;
         }
 
-        $predictions = $payload;
+        if (isset($payload['predictions']) && is_array($payload['predictions'])) {
+            $payload = $payload['predictions'];
+        }
 
-        if (isset($predictions[0]) && is_array($predictions[0]) && ! isset($predictions[0]['label'])) {
-            $predictions = $predictions[0];
+        if (isset($payload[0]) && is_array($payload[0]) && ! isset($payload[0]['label'])) {
+            $payload = $payload[0];
         }
 
         $predictions = array_values(array_filter(
-            $predictions,
+            $payload,
             fn ($item): bool => is_array($item) && isset($item['label'])
         ));
 
         if ($predictions === []) {
-            throw new RuntimeException('Sentiment Analysis API returned no class predictions.');
+            throw new RuntimeException('Cloudflare Workers AI returned no class predictions.');
         }
 
-        usort($predictions, fn (array $left, array $right): int => (float) ($right['score'] ?? 0) <=> (float) ($left['score'] ?? 0));
+        usort(
+            $predictions,
+            fn (array $left, array $right): int => (float) ($right['score'] ?? 0) <=> (float) ($left['score'] ?? 0)
+        );
 
         return $predictions[0];
     }
