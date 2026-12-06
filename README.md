@@ -38,8 +38,13 @@ Requires PHP 8.2 or newer, Composer, and MySQL. Blade templates use the shared i
 
 Run `php artisan migrate` after pulling. The forward migration restores the sentiment columns on databases that already applied the cleanup migration; previously saved sentiment results were deleted and must be regenerated.
 
-The seeder creates local demonstration accounts and runs only in local/testing environments. Do not use its accounts outside local development. Login supports the team's existing users; registration remains owned by the authentication task.
+The seeder creates local demonstration accounts and runs only in local/testing environments. Do not use its accounts outside local development. Users can register, manage their profile, change passwords, and request password-reset links.
 
+## Authentication
+
+Registration creates ordinary active users with a password hashed by Laravel. Sign-in and registration are rate-limited, inactive accounts cannot sign in, and profile forms cannot change a user's role or account status. Users can edit their name, email, and bio, change a password, or request a reset link. Reset links use Laravel's password broker; with the local `MAIL_MAILER=log` setup, the link is written to `storage/logs/laravel.log`.
+
+GitHub sign-in appears when `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` are set in `.env`. Create a GitHub OAuth App and use `<APP_URL>/auth/github/callback` as its callback URL; set `GITHUB_OAUTH_REDIRECT_URI` to the exact same URL. For the local `php artisan serve` URL, that is `http://127.0.0.1:8000/auth/github/callback`. GitHub sign-in requires a verified email and does not persist the access token. A GitHub-authenticated user can also set an initial local password from profile settings.
 Member flow: sign in, open **For you**, edit genre/actor/director preferences, then manage **My lists** or browse **Community**. Private lists are visible only to their owner. Public lists remain editable only by their owner.
 
 Admin flow: sign in, open **Admin**, then manage users, edit local movies, use the existing review moderation screen, and inspect statistics and activity. Suspended users cannot sign in or retain a session. Administrators cannot suspend, demote, or delete themselves.
@@ -49,6 +54,8 @@ Task 6 uses normalized catalogue relationships, viewing history, and the team's 
 Set `TMDB_READ_ACCESS_TOKEN` for live discovery. Without it, discovery and details use saved catalogue data. Review text is sent to Cloudflare only after the owner or an administrator requests analysis. Keep `CLOUDFLARE_API_TOKEN` in `.env`; never commit it. The local demo contains six saved films with unavailable-poster placeholders.
 
 ## Integration tests
+
+The authentication feature suite is `tests/Feature/AuthenticationFlowTest.php`. It covers account creation, privileged-field protection, login/logout and suspension, profile/password changes, password-reset tokens, and GitHub callback validation. Run `php artisan test --filter=AuthenticationFlowTest` with the isolated test database configured below. The existing suite passed 26 tests and 172 assertions on the authentication branch; live GitHub OAuth credentials and delivered email were not exercised.
 
 Create a separate empty MySQL database with `_test_` in its name. Copy `.env` to `.env.testing`, set `APP_ENV=testing` and point its database credentials to this isolated database. Never use the demonstration or shared team database for tests. Run `php artisan test`; the suite migrates the isolated database and checks recommendations, list ownership, admin permissions, suspension, normalized movie edits, moderation, and unique viewer statistics.
 
@@ -60,7 +67,7 @@ Implementation notes are in [Task 6](docs/Task_6_Integration.docx), [Task 8](doc
 
 The team leader merged PRs #7 → #6 → #8 → #9 → #10 in dependency order. After each prerequisite merges, update and retarget the next PR to `main` and inspect its diff before merging. If squash merging changes the prerequisite history, remove already-merged changes from the next PR through the agreed team workflow; do not force-push shared branches without agreement.
 
-The authentication owner should reconcile the minimal existing-account login/logout routes with their full authentication feature and retain password hashing, `user`/`admin` role values, `is_active` enforcement, and the protection against mass-assigning administrative access. Review/watch-history owners should retain the shared internal movie IDs and the 1–10 rating scale. Movie detail URLs continue to use TMDB IDs.
+Authentication is implemented with Laravel's session guard. Registration creates regular active users; login enforces account status; and profile/password updates keep role and account status out of user-controlled fields. Review/watch-history owners should retain the shared internal movie IDs and the 1–10 rating scale. Movie detail URLs continue to use TMDB IDs.
 
 The TMDB owner must supply `TMDB_READ_ACCESS_TOKEN` privately in their local environment, clear cached configuration, and verify live discovery, details and posters. Do not commit credentials. This integration was verified using the saved catalogue because no live token was available.
 
